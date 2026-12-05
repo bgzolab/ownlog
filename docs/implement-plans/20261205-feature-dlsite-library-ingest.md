@@ -85,7 +85,16 @@ design: docs/design/dlsite-library-ingest.md
   - **修改**: `app/credential_guard.py` 接入新客户端与探针；缺 Cookie 判 invalid，配置缺失抛 `ClickException`，403/网络异常判 unknown。
 - **相关代码**: `src/dlsite/client.py`、`src/app/credential_guard.py`、`tests/test_credential_guard.py`
 - **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_credential_guard.py -q`，75 passed；ruff check/format 通过。
-| TASK-005 | Pending | 新增 `src/dlsite/library.py`：`get_favorite_worknos`、`get_bought_worknos`、`get_product`；分别使用 endpoint `dlsite.favorites`、`dlsite.bought`、`dlsite.product`；非 200 调用 `raise_for_status()`，429 抛 `DlsiteRateLimited`，200 非法 JSON/结构抛 `DlsiteResponseError`；在 `tests/test_dlsite.py` 补 endpoint 与抓取用例，在 `tests/test_raw_platforms.py` 补三个 endpoint 断言。 | `PYTHONPATH=src pytest tests/test_dlsite.py tests/test_raw_platforms.py -q` | - |
+| TASK-005 | Completed | 新增 `src/dlsite/library.py`：`get_favorite_worknos`、`get_bought_worknos`、`get_product`；分别使用 endpoint `dlsite.favorites`、`dlsite.bought`、`dlsite.product`；非 200 调用 `raise_for_status()`，429 抛 `DlsiteRateLimited`，200 非法 JSON/结构抛 `DlsiteResponseError`；在 `tests/test_dlsite.py` 补 endpoint 与抓取用例，在 `tests/test_raw_platforms.py` 补三个 endpoint 断言。 | `PYTHONPATH=src pytest tests/test_dlsite.py tests/test_raw_platforms.py -q` | 2026-12-05 |
+
+#### TASK-005 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 实现收藏、已购、详情三个抓取入口，并统一记录 raw endpoint。
+- **逻辑变更**:
+  - **新增**: `dlsite/library.py` 通过 `export_runtime.http.get` 抓取并记录三个 endpoint；429 抛 `DlsiteRateLimited`，其他非 200 调用 `raise_for_status()`，200 但 JSON/结构非法抛 `DlsiteResponseError`。
+  - **修改**: `tests/test_dlsite.py` 增加抓取行为用例，`tests/test_raw_platforms.py` 增加三个 endpoint 名断言。
+- **相关代码**: `src/dlsite/library.py`、`tests/test_dlsite.py`、`tests/test_raw_platforms.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_dlsite.py tests/test_raw_platforms.py -q`，65 passed；ruff check/format 通过。
 | TASK-006 | Pending | 新增 `src/dlsite/exporter.py` 的 `sync(force=False)`：抓两个来源、收藏优先去重、按 `known_product_ids` 跳过已知、逐条抓详情、429 立即停止、连续 10 次失败停止、单条失败 `mark_run_partial()` 后继续；在 `tests/test_dlsite.py` 覆盖两来源去重、跳过已知、`--force`、单条失败、429、连续失败、两来源都失败。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
 
 ### 阶段 4：CLI、文档与全量验证
