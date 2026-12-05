@@ -75,7 +75,16 @@ design: docs/design/dlsite-library-ingest.md
 
 | Task     | Status  | Description | Verification Steps | Date |
 | -------- | ------- | ----------- | ------------------ | ---- |
-| TASK-004 | Pending | 新增 `src/dlsite/client.py`：`DlsiteClient` 读取 `dlsite.com` Cookie、设置 UA/语言、挂 429/5xx Retry；在 `src/app/credential_guard.py` 增加 `probe_dlsite_credentials`（`/home/mypage/` 302 到 `/regist/user` 判 invalid，200 判 valid，403/网络判 unknown）；在 `tests/test_credential_guard.py` 补 valid/invalid/unknown/缺 Cookie 用例。 | `PYTHONPATH=src pytest tests/test_credential_guard.py -q` | - |
+| TASK-004 | Completed | 新增 `src/dlsite/client.py`：`DlsiteClient` 读取 `dlsite.com` Cookie、设置 UA/语言、挂 429/5xx Retry；在 `src/app/credential_guard.py` 增加 `probe_dlsite_credentials`（`/home/mypage/` 302 到 `/regist/user` 判 invalid，200 判 valid，403/网络判 unknown）；在 `tests/test_credential_guard.py` 补 valid/invalid/unknown/缺 Cookie 用例。 | `PYTHONPATH=src pytest tests/test_credential_guard.py -q` | 2026-12-05 |
+
+#### TASK-004 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 增加 DLsite Cookie 客户端与登录验活探针。
+- **逻辑变更**:
+  - **新增**: `dlsite/client.py` 从 cookies.txt 取 `www.dlsite.com`/`dlsite.com` Cookie，设置桌面 UA 和 `Accept-Language`，并对 429/5xx 做 5 次退避重试；`probe_dlsite_credentials` 用 `/home/mypage/` 的不跟随跳转响应判断登录态。
+  - **修改**: `app/credential_guard.py` 接入新客户端与探针；缺 Cookie 判 invalid，配置缺失抛 `ClickException`，403/网络异常判 unknown。
+- **相关代码**: `src/dlsite/client.py`、`src/app/credential_guard.py`、`tests/test_credential_guard.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_credential_guard.py -q`，75 passed；ruff check/format 通过。
 | TASK-005 | Pending | 新增 `src/dlsite/library.py`：`get_favorite_worknos`、`get_bought_worknos`、`get_product`；分别使用 endpoint `dlsite.favorites`、`dlsite.bought`、`dlsite.product`；非 200 调用 `raise_for_status()`，429 抛 `DlsiteRateLimited`，200 非法 JSON/结构抛 `DlsiteResponseError`；在 `tests/test_dlsite.py` 补 endpoint 与抓取用例，在 `tests/test_raw_platforms.py` 补三个 endpoint 断言。 | `PYTHONPATH=src pytest tests/test_dlsite.py tests/test_raw_platforms.py -q` | - |
 | TASK-006 | Pending | 新增 `src/dlsite/exporter.py` 的 `sync(force=False)`：抓两个来源、收藏优先去重、按 `known_product_ids` 跳过已知、逐条抓详情、429 立即停止、连续 10 次失败停止、单条失败 `mark_run_partial()` 后继续；在 `tests/test_dlsite.py` 覆盖两来源去重、跳过已知、`--force`、单条失败、429、连续失败、两来源都失败。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
 
