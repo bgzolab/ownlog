@@ -95,7 +95,16 @@ design: docs/design/dlsite-library-ingest.md
   - **修改**: `tests/test_dlsite.py` 增加抓取行为用例，`tests/test_raw_platforms.py` 增加三个 endpoint 名断言。
 - **相关代码**: `src/dlsite/library.py`、`tests/test_dlsite.py`、`tests/test_raw_platforms.py`
 - **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_dlsite.py tests/test_raw_platforms.py -q`，65 passed；ruff check/format 通过。
-| TASK-006 | Pending | 新增 `src/dlsite/exporter.py` 的 `sync(force=False)`：抓两个来源、收藏优先去重、按 `known_product_ids` 跳过已知、逐条抓详情、429 立即停止、连续 10 次失败停止、单条失败 `mark_run_partial()` 后继续；在 `tests/test_dlsite.py` 覆盖两来源去重、跳过已知、`--force`、单条失败、429、连续失败、两来源都失败。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
+| TASK-006 | Completed | 新增 `src/dlsite/exporter.py` 的 `sync(force=False)`：抓两个来源、收藏优先去重、按 `known_product_ids` 跳过已知、逐条抓详情、429 立即停止、连续 10 次失败停止、单条失败 `mark_run_partial()` 后继续；在 `tests/test_dlsite.py` 覆盖两来源去重、跳过已知、`--force`、单条失败、429、连续失败、两来源都失败。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | 2026-12-05 |
+
+#### TASK-006 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 实现 DLsite 同步编排：两个列表来源合并去重，详情按投影剪枝后逐条抓取。
+- **逻辑变更**:
+  - **新增**: `dlsite/exporter.py` 收藏优先去重；默认用 `known_product_ids` 跳过已入库详情，`--force` 时重新抓取；单条失败标记 partial 后继续，429 立即停止，连续 10 次失败停止；两个列表都失败时抛错让 run 记为 failed。
+  - **修改**: `tests/test_dlsite.py` 增加 exporter 编排与失败隔离用例。
+- **相关代码**: `src/dlsite/exporter.py`、`tests/test_dlsite.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_dlsite.py -q`，46 passed；ruff check/format 通过。
 
 ### 阶段 4：CLI、文档与全量验证
 

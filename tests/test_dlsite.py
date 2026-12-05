@@ -209,3 +209,173 @@ def test_get_json_invalid_structure_raises(monkeypatch):
 
     with pytest.raises(DlsiteResponseError):
         get_favorite_worknos(_FakeClient())
+
+
+def _fake_exporter(monkeypatch, favorites, boughts, products, known=()):
+    from dlsite import exporter
+
+    calls = {'favorites': 0, 'boughts': 0, 'known': 0, 'details': []}
+    partial = []
+
+    def fake_favorites(client):
+        calls['favorites'] += 1
+        if isinstance(favorites, Exception):
+            raise favorites
+        return favorites
+
+    def fake_boughts(client):
+        calls['boughts'] += 1
+        if isinstance(boughts, Exception):
+            raise boughts
+        return boughts
+
+    def fake_product(workno, client):
+        calls['details'].append(workno)
+        result = products[workno]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def fake_known():
+        calls['known'] += 1
+        return set(known)
+
+    monkeypatch.setattr(exporter, 'DlsiteClient', lambda: object())
+    monkeypatch.setattr(exporter, 'get_favorite_worknos', fake_favorites)
+    monkeypatch.setattr(exporter, 'get_bought_worknos', fake_boughts)
+    monkeypatch.setattr(exporter, 'get_product', fake_product)
+    monkeypatch.setattr(exporter, '_known_product_ids', fake_known)
+    monkeypatch.setattr(exporter, 'mark_run_partial', lambda: partial.append(True))
+    return exporter, calls, partial
+
+
+def test_sync_dedupes_sources_with_favorites_first(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        ['RJ123456', 'RJ654321'],
+        ['RJ654321', 'VJ111111'],
+        {
+            'RJ123456': {'work_name': 'first'},
+            'RJ654321': {'work_name': 'second'},
+            'VJ111111': {'work_name': 'third'},
+        },
+    )
+
+    exporter.sync()
+
+    assert calls['details'] == ['RJ123456', 'RJ654321', 'VJ111111']
+    assert calls['known'] == 1
+    assert partial == []
+
+
+def test_sync_skips_known_products(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        ['RJ123456', 'RJ654321'],
+        [],
+        {'RJ654321': {'work_name': 'second'}},
+        known={'RJ123456'},
+    )
+
+    exporter.sync()
+
+    assert calls['details'] == ['RJ654321']
+    assert partial == []
+
+
+def test_sync_force_refetches_even_known_products(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        ['RJ123456'],
+        ['RJ654321'],
+        {
+            'RJ123456': {'work_name': 'first'},
+            'RJ654321': {'work_name': 'second'},
+        },
+        known={'RJ123456', 'RJ654321'},
+    )
+
+    exporter.sync(force=True)
+
+    assert calls['known'] == 0
+    assert calls['details'] == ['RJ123456', 'RJ654321']
+    assert partial == []
+
+
+def test_sync_continues_after_single_detail_failure(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        ['RJ123456', 'RJ654321'],
+        [],
+        {
+            'RJ123456': DlsiteProductNotFound('missing'),
+            'RJ654321': {'work_name': 'second'},
+        },
+    )
+
+    exporter.sync()
+
+    assert calls['details'] == ['RJ123456', 'RJ654321']
+    assert partial == [True]
+
+
+def test_sync_stops_details_on_rate_limit(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        ['RJ123456', 'RJ654321', 'VJ111111'],
+        [],
+        {
+            'RJ123456': {'work_name': 'first'},
+            'RJ654321': DlsiteRateLimited('HTTP 429'),
+            'VJ111111': {'work_name': 'third'},
+        },
+    )
+
+    exporter.sync()
+
+    assert calls['details'] == ['RJ123456', 'RJ654321']
+    assert partial == [True]
+
+
+def test_sync_stops_after_ten_consecutive_failures(monkeypatch):
+    worknos = [f'RJ{100000 + i}' for i in range(12)]
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        worknos,
+        [],
+        {workno: DlsiteResponseError('boom') for workno in worknos},
+    )
+
+    exporter.sync()
+
+    assert calls['details'] == worknos[:10]
+    assert partial == [True] * 10
+
+
+def test_sync_one_source_failure_continues_with_other(monkeypatch):
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        DlsiteResponseError('favorites failed'),
+        ['RJ123456'],
+        {'RJ123456': {'work_name': 'bought'}},
+    )
+
+    exporter.sync()
+
+    assert calls['boughts'] == 1
+    assert calls['details'] == ['RJ123456']
+    assert partial == [True]
+
+
+def test_sync_both_source_failures_raises(monkeypatch):
+    exporter, _, partial = _fake_exporter(
+        monkeypatch,
+        DlsiteResponseError('favorites failed'),
+        DlsiteResponseError('boughts failed'),
+        {},
+    )
+
+    with pytest.raises(RuntimeError, match='均失败'):
+        exporter.sync()
+
+    assert partial == [True, True]
