@@ -41,7 +41,16 @@ design: docs/design/dlsite-library-ingest.md
   - **修改**: schema 测试登记三张新表、两个索引及 `regist_date`/`update_date` 平台时间列，`user_version` 断言改为 8。
 - **相关代码**: `src/db/migrations/008_dlsite.sql`、`tests/test_db_schema.py`、`tests/test_projection_schema.py`
 - **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_db_schema.py tests/test_projection_schema.py -q`，19 passed。
-| TASK-002 | Pending | 新增 `src/dlsite/__init__.py`、`src/dlsite/api_endpoints.py`、`src/dlsite/entity.py`：定义 URL、超时、`WORKNO_RE = ^[A-Z]{2}\d{5,10}$`、`normalize_workno`、`parse_workno_payload(payload, key)`、`parse_product_payload(payload, workno)` 及 `DlsiteResponseError` / `DlsiteProductNotFound`；在 `tests/test_dlsite.py` 覆盖 RJ/VJ、小写、重复、非法项、空详情、编号不匹配。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
+| TASK-002 | Completed | 新增 `src/dlsite/__init__.py`、`src/dlsite/api_endpoints.py`、`src/dlsite/entity.py`：定义 URL、超时、`WORKNO_RE = ^[A-Z]{2}\d{5,10}$`、`normalize_workno`、`parse_workno_payload(payload, key)`、`parse_product_payload(payload, workno)` 及 `DlsiteResponseError` / `DlsiteProductNotFound`；在 `tests/test_dlsite.py` 覆盖 RJ/VJ、小写、重复、非法项、空详情、编号不匹配。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | 2026-12-05 |
+
+#### TASK-002 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 建立 DLsite 平台包，完成 URL/endpoint 常量、作品号归一化及列表/详情响应校验。
+- **逻辑变更**:
+  - **新增**: `api_endpoints.py` 集中上游路径、超时、Cookie 域名与 raw endpoint 名；`entity.py` 提供 `normalize_workno`、`parse_workno_payload`、`parse_product_payload`，用 `DlsiteResponseError` / `DlsiteProductNotFound` 区分结构错误与空详情。
+  - **修改**: 无。
+- **相关代码**: `src/dlsite/api_endpoints.py`、`src/dlsite/entity.py`、`tests/test_dlsite.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_dlsite.py -q`，29 passed；ruff check/format 通过。
 
 ### 阶段 2：投影层
 
