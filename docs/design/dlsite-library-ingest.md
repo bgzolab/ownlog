@@ -1,5 +1,5 @@
 ---
-status: 设计中
+status: 已实现
 created: 2026-12-05
 modified: 2026-12-05
 tags: [feature, data]
@@ -7,7 +7,7 @@ tags: [feature, data]
 
 # DLsite 收藏与已购作品入库设计
 
-- Status: 设计中
+- Status: 已实现
 - Date: 2026-12-05
 - Related: [projection-layer.md](projection-layer.md)、[raw-response-layer.md](raw-response-layer.md)、[incremental-pruning.md](incremental-pruning.md)
 

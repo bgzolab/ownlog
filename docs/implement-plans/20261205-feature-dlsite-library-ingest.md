@@ -2,7 +2,7 @@
 goal: 把 DLsite 收藏与已购作品编号及作品详情写入 SQLite 投影层
 created: 2026-12-05
 modified: 2026-12-05
-status: In progress
+status: Completed
 design: docs/design/dlsite-library-ingest.md
 ---
 
@@ -132,7 +132,16 @@ design: docs/design/dlsite-library-ingest.md
   - **修改**: README 模块列表与示例；AGENTS 的模块/CLI/环境变量/增量/测试/非目标；usages 索引、COOKIES 与 db-only 说明；projection-layer 增加 3.11 节、时间列、回放顺序和 `008_dlsite.sql`/`user_version=8`；incremental-pruning 增加 known 行和 DLsite 详情剪枝小节。
 - **相关代码**: `README.md`、`AGENTS.md`、`docs/usages/README.md`、`docs/usages/dlsite.md`、`docs/design/projection-layer.md`、`docs/design/incremental-pruning.md`
 - **验证结果**: `test -f docs/usages/dlsite.md && rg -n "dlsite" ...` 命中全部目标文件。
-| TASK-009 | Pending | 全量校验：运行 ruff 与全量测试；有 Cookie 的环境手工跑一轮 `ownlog --db-only dlsite`，检查 raw/投影计数、`sync_run.status`、没有 Markdown 写入。 | `ruff check src tests && ruff format --check src tests && PYTHONPATH=src pytest tests -q`；手工 smoke 见 TEST-008。 | - |
+| TASK-009 | Completed | 全量校验：运行 ruff 与全量测试；有 Cookie 的环境手工跑一轮 `ownlog --db-only dlsite`，检查 raw/投影计数、`sync_run.status`、没有 Markdown 写入。 | `ruff check src tests && ruff format --check src tests && PYTHONPATH=src pytest tests -q`；手工 smoke 见 TEST-008。 | 2026-12-05 |
+
+#### TASK-009 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 跑通 ruff 与全量测试；当前环境无 DLsite Cookie，手工 smoke 仅验证命令注册和失效凭证的短路行为。
+- **逻辑变更**:
+  - **新增**: 无。
+  - **修改**: 设计文档状态改为 `已实现`，计划 front matter 改为 `Completed`。
+- **相关代码**: 全仓库校验；`docs/design/dlsite-library-ingest.md` 状态同步。
+- **验证结果**: `ruff check src tests`、`ruff format --check src tests` 通过；`PYTHONPATH=src pytest tests -q` 为 617 passed、2 skipped。`ownlog --db --db-only dlsite` 在缺少 DLsite Cookie 时按预期打印凭证失效并退出 0，未生成 Markdown。因环境 `cookies.txt` 不含 `dlsite.com` Cookie，TEST-008 的真实抓取计数检查未执行，留待有凭证环境补验。
 
 ## 涉及文件
 
