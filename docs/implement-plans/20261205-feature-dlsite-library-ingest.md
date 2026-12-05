@@ -1,0 +1,126 @@
+---
+goal: 把 DLsite 收藏与已购作品编号及作品详情写入 SQLite 投影层
+created: 2026-12-05
+modified: 2026-12-05
+status: In progress
+design: docs/design/dlsite-library-ingest.md
+---
+
+# DLsite 收藏与已购作品入库计划
+
+## 目标
+
+新增 `ownlog --db-only dlsite`：抓取 DLsite 收藏与已购编号，按作品号补齐详情，写入 raw 层和 `dlsite_favorite` / `dlsite_bought` / `dlsite_product` 三张投影表；不生成 Markdown。
+
+## 约束与前提
+
+- **CON-001**：只入库；命令必须与 `--db-only` 一起使用，不写 Markdown/索引。
+- **CON-002**：不新增运行时依赖，复用 `requests`、`sqlite3`、`click`、`beautifulsoup4`（仅测试需要时使用现有依赖）。
+- **CON-003**：详情来源固定为 `https://www.dlsite.com/home/api/=/product.json?workno=<workno>`。
+- **CON-004**：不做删除检测、多账号、Markdown 导出、价格历史。
+- **CON-005**：收藏/已购列表按全量快照处理；不实现分页。
+- **GUD-001**：遵循 raw -> projection、`response_id` 溯源、`db_created_at` / `db_updated_at` 约定。
+- **GUD-002**：复用 `export_runtime.http`、`app.credential_guard`、`app.context.run_action`，不在 exporter 里复制 CLI/投影逻辑。
+- **GUD-003**：单文件 < 1000 行，不使用 emoji；新增平台模块保持与 `v2ex` / `netease` 相同的目录风格。
+
+## 实施步骤
+
+### 阶段 1：数据模型与编号解析
+
+完成标准：迁移可重复执行，schema 测试通过，编号解析有单元测试。
+
+| Task     | Status  | Description | Verification Steps | Date |
+| -------- | ------- | ----------- | ------------------ | ---- |
+| TASK-001 | Completed | 新增 `src/db/migrations/008_dlsite.sql`：创建 `dlsite_favorite`、`dlsite_bought`、`dlsite_product` 三张 STRICT 表及 `idx_dlsite_product_maker`、`idx_dlsite_product_regist_date`；更新 `tests/test_db_schema.py`、`tests/test_projection_schema.py` 的 `user_version=8`、表/索引/平台时间列断言。 | `PYTHONPATH=src pytest tests/test_db_schema.py tests/test_projection_schema.py -q` | 2026-12-05 |
+
+#### TASK-001 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 新增 DLsite 三张投影表迁移，并把 schema 断言的 `user_version` 提升到 8。
+- **逻辑变更**:
+  - **新增**: `008_dlsite.sql` 创建收藏、已购两张来源关系表和共享作品详情表；详情表按投影层约定带 JSON 校验列、公共溯源列和 maker/regist_date 索引。
+  - **修改**: schema 测试登记三张新表、两个索引及 `regist_date`/`update_date` 平台时间列，`user_version` 断言改为 8。
+- **相关代码**: `src/db/migrations/008_dlsite.sql`、`tests/test_db_schema.py`、`tests/test_projection_schema.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_db_schema.py tests/test_projection_schema.py -q`，19 passed。
+| TASK-002 | Pending | 新增 `src/dlsite/__init__.py`、`src/dlsite/api_endpoints.py`、`src/dlsite/entity.py`：定义 URL、超时、`WORKNO_RE = ^[A-Z]{2}\d{5,10}$`、`normalize_workno`、`parse_workno_payload(payload, key)`、`parse_product_payload(payload, workno)` 及 `DlsiteResponseError` / `DlsiteProductNotFound`；在 `tests/test_dlsite.py` 覆盖 RJ/VJ、小写、重复、非法项、空详情、编号不匹配。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
+
+### 阶段 2：投影层
+
+完成标准：`rebuild_platform('dlsite')` 可从 raw 重放三张表，幂等且坏响应按约定回滚。
+
+| Task     | Status  | Description | Verification Steps | Date |
+| -------- | ------- | ----------- | ------------------ | ---- |
+| TASK-003 | Pending | 新增 `src/db/projections/dlsite.py`：删除顺序 `dlsite_favorite` -> `dlsite_bought` -> `dlsite_product`；回放 `dlsite.favorites` -> `dlsite.bought` -> `dlsite.product`；实现关系 upsert、详情字段映射、空详情 `SkipResponse`、`known_product_ids`；在 `src/db/projections/__init__.py` 注册 `dlsite`。新增 `tests/test_projection_dlsite.py` 覆盖字段映射、JSON 列、幂等、空详情、坏响应回滚、`response_id` 守卫、`known_product_ids`。 | `PYTHONPATH=src pytest tests/test_projection_dlsite.py tests/test_projection_base.py -q` | - |
+
+### 阶段 3：抓取与编排
+
+完成标准：收藏/已购/详情三个 endpoint 正常记录 raw；exporter 能去重、剪枝、隔离失败并在 429 时停止。
+
+| Task     | Status  | Description | Verification Steps | Date |
+| -------- | ------- | ----------- | ------------------ | ---- |
+| TASK-004 | Pending | 新增 `src/dlsite/client.py`：`DlsiteClient` 读取 `dlsite.com` Cookie、设置 UA/语言、挂 429/5xx Retry；在 `src/app/credential_guard.py` 增加 `probe_dlsite_credentials`（`/home/mypage/` 302 到 `/regist/user` 判 invalid，200 判 valid，403/网络判 unknown）；在 `tests/test_credential_guard.py` 补 valid/invalid/unknown/缺 Cookie 用例。 | `PYTHONPATH=src pytest tests/test_credential_guard.py -q` | - |
+| TASK-005 | Pending | 新增 `src/dlsite/library.py`：`get_favorite_worknos`、`get_bought_worknos`、`get_product`；分别使用 endpoint `dlsite.favorites`、`dlsite.bought`、`dlsite.product`；非 200 调用 `raise_for_status()`，429 抛 `DlsiteRateLimited`，200 非法 JSON/结构抛 `DlsiteResponseError`；在 `tests/test_dlsite.py` 补 endpoint 与抓取用例，在 `tests/test_raw_platforms.py` 补三个 endpoint 断言。 | `PYTHONPATH=src pytest tests/test_dlsite.py tests/test_raw_platforms.py -q` | - |
+| TASK-006 | Pending | 新增 `src/dlsite/exporter.py` 的 `sync(force=False)`：抓两个来源、收藏优先去重、按 `known_product_ids` 跳过已知、逐条抓详情、429 立即停止、连续 10 次失败停止、单条失败 `mark_run_partial()` 后继续；在 `tests/test_dlsite.py` 覆盖两来源去重、跳过已知、`--force`、单条失败、429、连续失败、两来源都失败。 | `PYTHONPATH=src pytest tests/test_dlsite.py -q` | - |
+
+### 阶段 4：CLI、文档与全量验证
+
+完成标准：命令契约正确，文档同步，全量测试和 ruff 通过。
+
+| Task     | Status  | Description | Verification Steps | Date |
+| -------- | ------- | ----------- | ------------------ | ---- |
+| TASK-007 | Pending | 在 `src/app/cli.py` 注册 `dlsite` 子命令：必须 `--db-only`，调用 `probe_dlsite_credentials` 和 `run_action('dlsite','sync',None, ...)`；在 `tests/test_cli_db.py` 覆盖必须 db-only、operation/scope/status、`--force` 传递。 | `PYTHONPATH=src pytest tests/test_cli_db.py -q -k dlsite` | - |
+| TASK-008 | Pending | 同步文档：`README.md` 模块列表和用法示例；`AGENTS.md` 的模块列表、CLI 契约、环境变量、增量行为、测试状态、非目标；`docs/usages/README.md` 的命令索引和 COOKIES 说明；新增 `docs/usages/dlsite.md`；`docs/design/projection-layer.md` 增加 3.11 节、时间列、回放顺序、`008_dlsite.sql` 和 `user_version=8`；`docs/design/incremental-pruning.md` 增加 DLsite 小节和 known 表行。 | `test -f docs/usages/dlsite.md && rg -n "dlsite" README.md AGENTS.md docs/usages/README.md docs/usages/dlsite.md docs/design/projection-layer.md docs/design/incremental-pruning.md` | - |
+| TASK-009 | Pending | 全量校验：运行 ruff 与全量测试；有 Cookie 的环境手工跑一轮 `ownlog --db-only dlsite`，检查 raw/投影计数、`sync_run.status`、没有 Markdown 写入。 | `ruff check src tests && ruff format --check src tests && PYTHONPATH=src pytest tests -q`；手工 smoke 见 TEST-008。 | - |
+
+## 涉及文件
+
+- **FILE-001**：`src/db/migrations/008_dlsite.sql` — 三张 DLsite 投影表和索引。
+- **FILE-002**：`src/dlsite/__init__.py` — 平台包。
+- **FILE-003**：`src/dlsite/api_endpoints.py` — URL、超时、编号正则。
+- **FILE-004**：`src/dlsite/entity.py` — 编号归一化与响应校验。
+- **FILE-005**：`src/dlsite/client.py` — Cookie、Session、Retry。
+- **FILE-006**：`src/dlsite/library.py` — 收藏/已购/详情抓取。
+- **FILE-007**：`src/dlsite/exporter.py` — `sync(force=False)` 编排。
+- **FILE-008**：`src/db/projections/dlsite.py` — raw 回放与投影 upsert。
+- **FILE-009**：`src/db/projections/__init__.py` — 注册 `dlsite`。
+- **FILE-010**：`src/app/cli.py` — `dlsite` 子命令。
+- **FILE-011**：`src/app/credential_guard.py` — `probe_dlsite_credentials`。
+- **FILE-012**：`tests/test_dlsite.py` — 解析、抓取、exporter 测试。
+- **FILE-013**：`tests/test_projection_dlsite.py` — 投影测试。
+- **FILE-014**：`tests/test_db_schema.py` — `user_version` 8。
+- **FILE-015**：`tests/test_projection_schema.py` — 表、索引、平台时间列。
+- **FILE-016**：`tests/test_credential_guard.py` — 登录验活。
+- **FILE-017**：`tests/test_cli_db.py` — CLI 契约。
+- **FILE-018**：`tests/test_raw_platforms.py` — 三个 raw endpoint。
+- **FILE-019**：`README.md` — 模块列表与用法。
+- **FILE-020**：`AGENTS.md` — 内部契约。
+- **FILE-021**：`docs/usages/README.md` — 命令索引与 COOKIES。
+- **FILE-022**：`docs/usages/dlsite.md` — 新用法页。
+- **FILE-023**：`docs/design/projection-layer.md` — 3.11 节与迁移表。
+- **FILE-024**：`docs/design/incremental-pruning.md` — DLsite 剪枝说明。
+
+## 测试与验证
+
+- **TEST-001**：`PYTHONPATH=src pytest tests/test_db_schema.py tests/test_projection_schema.py -q` 通过，`user_version=8`。
+- **TEST-002**：`PYTHONPATH=src pytest tests/test_dlsite.py -q` 通过，覆盖编号解析、三个 endpoint、exporter 编排。
+- **TEST-003**：`PYTHONPATH=src pytest tests/test_projection_dlsite.py -q` 通过，覆盖字段映射、幂等、空详情、坏响应回滚。
+- **TEST-004**：`PYTHONPATH=src pytest tests/test_credential_guard.py -q` 通过，覆盖 200/302/403/缺 Cookie。
+- **TEST-005**：`PYTHONPATH=src pytest tests/test_cli_db.py -q -k dlsite` 通过。
+- **TEST-006**：`PYTHONPATH=src pytest tests/test_raw_platforms.py -q` 通过。
+- **TEST-007**：`ruff check src tests && ruff format --check src tests` 通过。
+- **TEST-008**：有 Cookie 的环境执行 `ownlog --db-only dlsite`，确认：
+  - `dlsite_favorite` / `dlsite_bought` 行数与接口返回一致；
+  - `dlsite_product` 覆盖全部未失败编号；
+  - `sync_run.status` 为 `success` 或预期的 `partial`；
+  - 没有生成 Markdown/索引文件；
+  - 再跑一次时已知详情被跳过，`--force` 会重新抓取。
+
+## 风险与遗留
+
+- **RISK-001**：DLsite 内部 AJAX 接口可能变更；raw 保留，修好解析后可 `db rebuild dlsite`。
+- **RISK-002**：Cloudflare/Cookie 过期会导致 403 或空列表；登录验活只能把明确 302 判为失效，403 判 unknown。
+- **RISK-003**：`boughts` 无分页字段，按全量快照假设；若上游改为分页，会漏旧购买。
+- **RISK-004**：每条详情一个请求，首轮可能较慢并触发 429；本轮停止、下轮继续。
+- **RISK-005**：默认不刷新已入库详情，价格/评分会过期；需要 `--force`。
+- **RISK-006**：不做删除检测，取消收藏/退款后关系行保留。
+- **RISK-007**：作品号与请求不一致（语言版/换号）会按失败处理，可能每轮重试；后续可加别名表。
+- **RISK-008**：本阶段没有 Markdown/索引，Obsidian 导出留到后续。
