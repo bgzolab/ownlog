@@ -169,10 +169,13 @@ Optional notifications: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
   pagination. Product details already present in `dlsite_product` are skipped unless
   `--force`. A failed list endpoint marks the run `partial` and the other endpoint still
   runs; both failing aborts with `failed`. A 429 stops the remaining detail requests
-  immediately, and ten consecutive detail failures stop the scan. Single-item failures
-  keep the run `partial` and are retried by the next run. A product response whose workno
-  differs from the request is treated as a failure. There is no deletion detection, so
-  cancelled favourites and refunds leave their relation rows in place.
+  immediately, and ten consecutive non-empty detail failures stop the scan. A delisted
+  product's empty response is a stable per-item result: it marks the run `partial` but does
+  not consume that failure budget, otherwise the same first missing works would starve
+  later pending details. Single-item failures are retried by the next run. A product
+  response whose workno differs from the request is treated as a failure. There is no
+  deletion detection, so cancelled favourites and refunds leave their relation rows in
+  place.
 - `netease` always fetches every playlist-list page; it never page-stops. It prunes playlist
   details only when the current list matches the last successful detail's
   `detail_track_count` / `detail_track_update_time` (stored separately from the list metadata),

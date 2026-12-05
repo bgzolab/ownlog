@@ -136,12 +136,12 @@ design: docs/design/dlsite-library-ingest.md
 
 #### TASK-009 执行记录
 - **状态**: 已完成（2026-12-05）
-- **变更摘要**: 跑通 ruff 与全量测试；当前环境无 DLsite Cookie，手工 smoke 仅验证命令注册和失效凭证的短路行为。
+- **变更摘要**: 跑通 ruff、全量测试和真实 DLsite smoke；smoke 发现并修复了空详情占满连续失败阈值、导致后续编号被饿死的问题。
 - **逻辑变更**:
-  - **新增**: 无。
-  - **修改**: 设计文档状态改为 `已实现`，计划 front matter 改为 `Completed`。
-- **相关代码**: 全仓库校验；`docs/design/dlsite-library-ingest.md` 状态同步。
-- **验证结果**: `ruff check src tests`、`ruff format --check src tests` 通过；`PYTHONPATH=src pytest tests -q` 为 617 passed、2 skipped。`ownlog --db --db-only dlsite` 在缺少 DLsite Cookie 时按预期打印凭证失效并退出 0，未生成 Markdown。因环境 `cookies.txt` 不含 `dlsite.com` Cookie，TEST-008 的真实抓取计数检查未执行，留待有凭证环境补验。
+  - **新增**: exporter 对 `DlsiteProductNotFound` 单独处理：空详情只标记 partial，不计入连续失败次数；补回归测试覆盖 12 个连续空详情后仍会处理后续编号。
+  - **修改**: 设计文档、AGENTS、用法页和增量剪枝文档补充“空详情不计入连续失败阈值”的约束；设计文档状态改为 `已实现`，计划 front matter 改为 `Completed`。
+- **相关代码**: `src/dlsite/exporter.py`、`tests/test_dlsite.py`、`docs/design/dlsite-library-ingest.md`、`AGENTS.md`、`docs/usages/dlsite.md`、`docs/design/incremental-pruning.md`
+- **验证结果**: `ruff check src tests`、`ruff format --check src tests` 通过；`PYTHONPATH=src pytest tests -q` 为 618 passed、2 skipped。使用仓库根目录 `cookies.txt` 真实执行 `ownlog --cookies-file ./cookies.txt --db-only dlsite`：首轮收藏 68、已购 75、去重 142、详情请求 142，得到 `dlsite_favorite=68`、`dlsite_bought=75`、`dlsite_product=120`；第二轮跳过已知 120、只请求 22 个空详情，投影行数不变；`--force` 重新请求全部 142 个详情，行数仍为 120；四轮 `sync_run.status` 均为预期的 `partial`（22 个作品已下架/返回空数组），未生成 Markdown。
 
 ## 涉及文件
 

@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 from app.context import mark_run_partial
 from dlsite.client import DlsiteClient
+from dlsite.entity import DlsiteProductNotFound
 from dlsite.library import (
     DlsiteRateLimited,
     get_bought_worknos,
@@ -66,6 +67,14 @@ def _fetch_details(client: DlsiteClient, worknos: list[str]) -> None:
             mark_run_partial()
             print(f'DLsite 详情接口限流，停止本轮，剩余留待下一轮: {exc}')
             break
+        except DlsiteProductNotFound as exc:
+            # A delisted product is a stable per-item outcome, not evidence of a
+            # broken cookie. Counting it toward the consecutive-failure stop
+            # would keep retrying the same first ten missing works forever while
+            # later pending details are never reached.
+            mark_run_partial()
+            print(f'跳过 DLsite 作品 {workno}: {exc}')
+            continue
         except Exception as exc:
             mark_run_partial()
             print(f'跳过 DLsite 作品 {workno}: {exc}')

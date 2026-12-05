@@ -379,3 +379,22 @@ def test_sync_both_source_failures_raises(monkeypatch):
         exporter.sync()
 
     assert partial == [True, True]
+
+
+def test_sync_not_found_does_not_trigger_consecutive_stop(monkeypatch):
+    worknos = [f'RJ{100000 + i}' for i in range(12)]
+    products = {workno: DlsiteProductNotFound('not found') for workno in worknos}
+    products[worknos[-1]] = {'work_name': 'last'}
+    exporter, calls, partial = _fake_exporter(
+        monkeypatch,
+        worknos,
+        [],
+        products,
+    )
+
+    exporter.sync()
+
+    # Missing products are expected per-item outcomes; they must not consume
+    # the consecutive-failure budget and starve the remaining work numbers.
+    assert calls['details'] == worknos
+    assert partial == [True] * (len(worknos) - 1)
