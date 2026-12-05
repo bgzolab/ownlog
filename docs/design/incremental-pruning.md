@@ -44,6 +44,7 @@ Markdown 文件缺失时，会被错误跳过。
 | bangumi | `subject_id` | `type` + `subject_type` |
 | bilibili | `media_id` | `fav_id` membership |
 | cnblog | `wz_link_id` | single account |
+| dlsite | `workno` | single account; detail existence in `dlsite_product` |
 | github | `repo_id` | single account |
 | qireader | `entry_id` | single account (global `entry_id`; tag membership not modeled) |
 | twitter | `tweet_id` | single account |
@@ -71,8 +72,25 @@ Stage 1 使用同一组 key 判断详情/辅助数据：
 - v2ex：`v2ex_topic` 存在则跳过 `topic.detail`；回复分页只在投影回复数达到
   `min(topic.replies, 200)` 时跳过。中断的回复抓取只留下页面前缀，计数必然不足，
   下一轮会重抓。
+- dlsite：`dlsite_product` 存在对应 `workno` 则跳过 `dlsite.product`；详情抓取失败
+  不建行，下一轮自动重试。`--force` 重新抓取全部详情。
 
 Bilibili、Twitter、Zhihu 在 Stage 1 没有详情/辅助请求，只参与 Stage 2。
+
+### DLsite 详情剪枝
+
+DLsite 只支持 `--db-only`。收藏和已购两个列表每轮完整抓取，都没有分页参数，因此
+不参与 Stage 2 页级停止：
+
+- 默认按 `dlsite_product.workno` 跳过已入库详情。列表仍完整，run 保持 `success`；
+  这不是完整详情刷新。
+- `--force` 关闭剪枝，重新抓取全部作品详情。
+- 任一列表接口失败只把 run 标记为 `partial`，另一个来源仍处理；两个都失败则 run 为
+  `failed`。关系行由 raw 回放写入，详情失败不会丢失“收藏/已购过”的事实。
+- 单条详情失败、429 或连续 10 次失败都会把 run 标记为 `partial`；429 和连续失败会
+  立即停止本轮剩余详情，下一轮从缺失编号继续。
+- 不做删除检测：取消收藏或退款后关系行保留。回放历史上全部列表响应而不是只看最新
+  一页，也能避免“未登录返回 200 空数组”误清空已有关系。
 
 ## 4. 顺序假设与页级停止
 

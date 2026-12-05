@@ -116,6 +116,9 @@ db_updated_at TEXT NOT NULL
 | `bilibili_fav_item` | `fav_time` |
 | `cnblog_bookmark` | `date_added` |
 | `cnblog_post` | 无 |
+| `dlsite_favorite` | 无 |
+| `dlsite_bought` | 无 |
+| `dlsite_product` | `regist_date`, `update_date` |
 | `github_star` | `created_at`, `updated_at`, `pushed_at`, `starred_at` |
 | `netease_playlist` | `create_time`, `update_time`, `track_update_time` |
 | `netease_song` | `publish_time` |
@@ -149,7 +152,8 @@ db_updated_at TEXT NOT NULL
 `004_v2ex_thanks.sql` 新增 V2EX 投币流水表 `v2ex_thanks`，
 `005_netease.sql` 新增 4 张网易云表，`006_netease_song_metadata_missing.sql` 给
 `netease_song` 增加 `metadata_missing` 列，`007_netease_detail_state.sql` 给
-`netease_playlist` 增加最近成功详情的剪枝状态列。
+`netease_playlist` 增加最近成功详情的剪枝状态列，`008_dlsite.sql` 新增 3 张 DLsite 表。
+当前 `user_version = 8`。
 
 ### 3.1 Bangumi（pilot）
 
@@ -885,6 +889,106 @@ CREATE INDEX idx_netease_play_record_play_time
     ON netease_play_record(play_time);
 ```
 
+### 3.11 DLsite
+
+来源接口：
+
+- `dlsite.favorites` -> `dlsite_favorite`
+- `dlsite.bought` -> `dlsite_bought`
+- `dlsite.product` -> `dlsite_product`
+
+说明：
+
+- 两个列表接口都只返回作品编号。编号统一转大写并校验 `^[A-Z]{2}\d{5,10}$`；重复编号
+  保留首次出现顺序。缺键、非数组、非字符串或格式非法的编号会让整个平台回滚：编号是
+  该平台的核心数据，静默丢弃会让投影看起来完整。
+- `dlsite_favorite` / `dlsite_bought` 是独立来源关系表，各自记录 `response_id`；同一作品
+  可以同时出现在两张表。关系表不建到 `dlsite_product` 的外键：编号先到，详情可能抓取
+  失败或作品已下架。
+- `dlsite.product` 的 200 响应必须是数组；`[]` 表示作品不存在或已下架，按辅助无数据
+  跳过并计入 `skipped`，不建行。非数组、首项非对象或缺少 `workno` 整体回滚。
+- `workno` 保留原始大写编号。标量字段按原名落列，缺失值按列默认值处理；`circle_id` /
+  `brand_id` / `series_id` / `series_name` / `discount_rate` / `campaign_end_date` /
+  `regist_date` / `update_date` 缺失为 `NULL`。
+- `is_discount_work` / `on_sale` 转为 0/1 存入带 CHECK 的列。`images_json` 合并
+  `image_main` / `image_thumb` / `image_samples`；`ranks_json` 合并五个排行及日期；
+  `rating_json` 合并 `rate_average_star` / `rate_count_detail`；其余嵌套字段原样落 JSON。
+- 平台时间 `regist_date` / `update_date` 原样保留为 `TEXT`。
+- 详情剪枝读取 `dlsite_product` 的 `workno`（`known_product_ids`）；默认跳过已存在作品，
+  `--force` 重新抓取。剪枝不把 run 标记为 `partial`，因为列表仍然完整。
+- `dlsite` 只支持 `--db-only`，不生成 Markdown。
+
+```sql
+CREATE TABLE dlsite_favorite (
+    workno TEXT PRIMARY KEY,
+    response_id INTEGER NOT NULL REFERENCES sync_response(id),
+    db_created_at TEXT NOT NULL,
+    db_updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE dlsite_bought (
+    workno TEXT PRIMARY KEY,
+    response_id INTEGER NOT NULL REFERENCES sync_response(id),
+    db_created_at TEXT NOT NULL,
+    db_updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE dlsite_product (
+    workno TEXT PRIMARY KEY,
+    work_name TEXT NOT NULL DEFAULT '',
+    work_name_kana TEXT NOT NULL DEFAULT '',
+    work_name_masked TEXT NOT NULL DEFAULT '',
+    work_type TEXT NOT NULL DEFAULT '',
+    work_type_string TEXT NOT NULL DEFAULT '',
+    site_id TEXT NOT NULL DEFAULT '',
+    work_category TEXT NOT NULL DEFAULT '',
+    age_category INTEGER NOT NULL DEFAULT 0,
+    age_category_string TEXT NOT NULL DEFAULT '',
+    sex_category INTEGER NOT NULL DEFAULT 0,
+    maker_id TEXT NOT NULL DEFAULT '',
+    maker_name TEXT NOT NULL DEFAULT '',
+    maker_name_en TEXT NOT NULL DEFAULT '',
+    circle_id TEXT,
+    brand_id TEXT,
+    series_id TEXT,
+    series_name TEXT,
+    price INTEGER NOT NULL DEFAULT 0,
+    official_price INTEGER NOT NULL DEFAULT 0,
+    price_without_tax INTEGER NOT NULL DEFAULT 0,
+    official_price_without_tax INTEGER NOT NULL DEFAULT 0,
+    discount_rate INTEGER,
+    is_discount INTEGER NOT NULL DEFAULT 0 CHECK (is_discount IN (0, 1)),
+    campaign_end_date TEXT,
+    on_sale INTEGER NOT NULL DEFAULT 0 CHECK (on_sale IN (0, 1)),
+    regist_date TEXT,
+    update_date TEXT,
+    file_type TEXT NOT NULL DEFAULT '',
+    file_type_string TEXT NOT NULL DEFAULT '',
+    contents_file_size INTEGER NOT NULL DEFAULT 0,
+    content_count INTEGER NOT NULL DEFAULT 0,
+    intro_s TEXT NOT NULL DEFAULT '',
+    options TEXT NOT NULL DEFAULT '',
+    product_dir TEXT NOT NULL DEFAULT '',
+    genres_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(genres_json)),
+    creaters_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(creaters_json)),
+    platform_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(platform_json)),
+    images_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(images_json)),
+    ranks_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(ranks_json)),
+    rating_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(rating_json)),
+    editions_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(editions_json)),
+    translation_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(translation_json)),
+    response_id INTEGER NOT NULL REFERENCES sync_response(id),
+    db_created_at TEXT NOT NULL,
+    db_updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX idx_dlsite_product_maker
+    ON dlsite_product(maker_id);
+
+CREATE INDEX idx_dlsite_product_regist_date
+    ON dlsite_product(regist_date);
+```
+
 ## 4. 重建
 
 实现放在 `src/db/projections/`：
@@ -918,6 +1022,7 @@ rebuild_platform(conn, platform):
 | bilibili | `bilibili.favlist.page` |
 | cnblog | `cnblog.bookmarks.page` -> `cnblog.post.body` |
 | github | `github.stars.list` -> `github.repo.readme` |
+| dlsite | `dlsite.favorites` -> `dlsite.bought` -> `dlsite.product` |
 | netease | `netease.playlists.page` -> `netease.playlist.detail` -> `netease.songs.detail` -> `netease.play.recent` |
 | qireader | `qireader.readlater.page` -> `qireader.article` |
 | twitter | `twitter.likes.page` -> `twitter.bookmarks.page` |
@@ -984,6 +1089,9 @@ WHERE <natural key> = ?;
   `playlist` 键缺失、非列表，或 raw request 缺少 `meta.uid` 时也整体回滚。
 - 网易云详情/歌曲/历史的 200 非 JSON、缺业务字段、单条无效记录跳过并计数；
   详情 `trackIds` 缺失或含非法条目时保留旧成员，不把坏响应当成空歌单。
+- DLsite 列表响应的结构错误或非法编号整体回滚，避免坏编号写入主键；
+  `dlsite.product` 的 `[]` 按业务无数据跳过并计数，非数组、首项非对象或缺 `workno`
+  整体回滚。
 - 不静默跳过单条坏响应：跳过的错误响应数量必须出现在命令输出里。
 - 命令输出失败接口、`sync_response.id` 和原因。
 

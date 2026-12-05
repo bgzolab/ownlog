@@ -12,9 +12,10 @@ multiple platforms into Markdown files and keeps every raw API response in SQLit
 entry point is `ownlog`.
 
 - Thin entry: `src/ownlog.py` -> `src/app/cli.py`
-- Platform modules (all registered in the CLI): `bangumi`, `bilibili`, `cnblog`,
+- Platform modules (all registered in the CLI): `bangumi`, `bilibili`, `cnblog`, `dlsite`,
   `github`, `qireader`, `netease`, `twitter`, `v2ex`, `weibo`, `zhihu`, each orchestrated in
-  `src/<platform>/exporter.py`; `netease` is database-only and writes no Markdown.
+  `src/<platform>/exporter.py`; `dlsite` and `netease` are database-only and write no
+  Markdown.
 - Shared runtime: `src/export_runtime/` (index_writer, exporter_support, http) and
   `src/db/` (append-only SQLite raw response layer)
 - Common utilities: `src/utils/`, `src/entity/`
@@ -93,7 +94,8 @@ ruff format src tests                          # apply formatting
   `qireader(-t -o [--force])`, `v2ex(-o [--force] [--tipped])`,
   `twitter(-o [--force] [--max-pages] [--bookmarks] [--full])`, `zhihu(-c -o [--force])`,
   `weibo(-u -o [--force])`, `bilibili(-f -o [--force])`, `github(-t -o [--force])`,
-  `netease(-u [--force])`, `import-markdown(<path>)`, `db rebuild(<platform>)`.
+  `netease(-u [--force])`, `dlsite([--force])`, `import-markdown(<path>)`,
+  `db rebuild(<platform>)`.
 - `-o` is required unless `--db-only`; `-t` is required for bangumi/github unless
   `--db-only`. Missing values raise `UsageError`.
 - `v2ex --tipped` requires `--db-only`; it replaces the favourites source, ingests sent-thanks
@@ -105,6 +107,9 @@ ruff format src tests                          # apply formatting
 - `netease` requires `--db-only` for the same reason (v1 writes no Markdown); `--uid` only
   overrides/validates the uid auto-detected from the account endpoint, and `--force`
   disables playlist-detail pruning.
+- `dlsite` requires `--db-only` for the same reason. It fetches favourites and purchases in
+  one run, prunes product details already present in `dlsite_product` unless `--force`, and
+  has no `-o` / `-t` requirement.
 - `--force` is available on every export subcommand. Outside `--db-only` it overwrites
   existing Markdown; under `--db-only` it disables incremental pruning and fetches the full
   scope again. For `twitter --bookmarks` it implies `--full` and ignores the saved checkpoint.
@@ -115,8 +120,9 @@ ruff format src tests                          # apply formatting
 `TWITTER_CSRF_TOKEN`, `TWITTER_USER_ID`. `TWITTER_CSRF_TOKEN` / `TWITTER_USER_ID`
 fall back to deriving from the cookies.txt Cookie (`ct0` / `twid`). `COOKIES` holds the
 path to a Netscape-format `cookies.txt` shared by qireader, v2ex, zhihu, weibo,
-bilibili, twitter and netease (the `music.163.com` `MUSIC_U` Cookie). `GITHUB_TOKEN` is used
-by the github module. Optional notifications: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+bilibili, twitter, netease (the `music.163.com` `MUSIC_U` Cookie) and dlsite (the
+`www.dlsite.com` Cookie). `GITHUB_TOKEN` is used by the github module.
+Optional notifications: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 
 ## Incremental / output behavior
 
@@ -159,6 +165,14 @@ by the github module. Optional notifications: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CH
   top. Bookmark incremental responses never feed the full-run checkpoint. A cursor-only
   empty page whose bottom cursor repeats the request cursor marks the list end and keeps the
   run `success`.
+- `dlsite` always fetches both list endpoints as full snapshots; neither response has
+  pagination. Product details already present in `dlsite_product` are skipped unless
+  `--force`. A failed list endpoint marks the run `partial` and the other endpoint still
+  runs; both failing aborts with `failed`. A 429 stops the remaining detail requests
+  immediately, and ten consecutive detail failures stop the scan. Single-item failures
+  keep the run `partial` and are retried by the next run. A product response whose workno
+  differs from the request is treated as a failure. There is no deletion detection, so
+  cancelled favourites and refunds leave their relation rows in place.
 - `netease` always fetches every playlist-list page; it never page-stops. It prunes playlist
   details only when the current list matches the last successful detail's
   `detail_track_count` / `detail_track_update_time` (stored separately from the list metadata),
@@ -215,8 +229,10 @@ Each platform has `tests/test_<platform>.py`; shared pieces are covered by
 `test_db_raw.py`, `test_http_recorder.py`, `test_import_markdown.py`,
 `test_cli_db.py`, `test_raw_platforms.py` and `test_raw_integration.py`.
 Projection coverage lives in `tests/test_projection_schema.py`, `test_projection_base.py`
-and one `test_projection_<platform>.py` per platform. NetEase encryption has its own
-known-vector suite in `tests/test_netease_weapi.py`.
+and one `test_projection_<platform>.py` per platform. DLsite parsing, fetching and
+exporter orchestration live in `tests/test_dlsite.py`; its projection lives in
+`tests/test_projection_dlsite.py`. NetEase encryption has its own known-vector suite in
+`tests/test_netease_weapi.py`.
 
 ## Non-goals
 
@@ -224,6 +240,8 @@ known-vector suite in `tests/test_netease_weapi.py`.
 - No Twitter bookmark Markdown export yet; `--bookmarks` only ingests data.
 - No NetEase Markdown export yet and no NetEase play-rank projection; `netease` is
   `--db-only` and ranks stay in the raw layer.
+- No DLsite Markdown export yet; `dlsite` is `--db-only` and data lives in its three
+  projection tables.
 - No Markdown or index export for `v2ex --tipped` yet; it only ingests data.
 - No deletion detection, multi-account support, message queue / async task system, web
   service or plugin framework yet.

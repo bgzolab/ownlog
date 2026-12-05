@@ -122,7 +122,16 @@ design: docs/design/dlsite-library-ingest.md
   - **修改**: `tests/test_cli_db.py` 增加必须 db-only、`--force` 传递、run 字段与 `db rebuild dlsite` 幂等用例。
 - **相关代码**: `src/app/cli.py`、`tests/test_cli_db.py`
 - **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_cli_db.py -q -k dlsite`，4 passed；ruff check/format 通过。
-| TASK-008 | Pending | 同步文档：`README.md` 模块列表和用法示例；`AGENTS.md` 的模块列表、CLI 契约、环境变量、增量行为、测试状态、非目标；`docs/usages/README.md` 的命令索引和 COOKIES 说明；新增 `docs/usages/dlsite.md`；`docs/design/projection-layer.md` 增加 3.11 节、时间列、回放顺序、`008_dlsite.sql` 和 `user_version=8`；`docs/design/incremental-pruning.md` 增加 DLsite 小节和 known 表行。 | `test -f docs/usages/dlsite.md && rg -n "dlsite" README.md AGENTS.md docs/usages/README.md docs/usages/dlsite.md docs/design/projection-layer.md docs/design/incremental-pruning.md` | - |
+| TASK-008 | Completed | 同步文档：`README.md` 模块列表和用法示例；`AGENTS.md` 的模块列表、CLI 契约、环境变量、增量行为、测试状态、非目标；`docs/usages/README.md` 的命令索引和 COOKIES 说明；新增 `docs/usages/dlsite.md`；`docs/design/projection-layer.md` 增加 3.11 节、时间列、回放顺序、`008_dlsite.sql` 和 `user_version=8`；`docs/design/incremental-pruning.md` 增加 DLsite 小节和 known 表行。 | `test -f docs/usages/dlsite.md && rg -n "dlsite" README.md AGENTS.md docs/usages/README.md docs/usages/dlsite.md docs/design/projection-layer.md docs/design/incremental-pruning.md` | 2026-12-05 |
+
+#### TASK-008 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 同步 README、AGENTS、命令用法页和两份设计文档，补齐 DLsite 的公开契约与内部约定。
+- **逻辑变更**:
+  - **新增**: `docs/usages/dlsite.md` 记录参数、凭证、抓取范围、三张表、raw endpoint、增量限制和查询示例。
+  - **修改**: README 模块列表与示例；AGENTS 的模块/CLI/环境变量/增量/测试/非目标；usages 索引、COOKIES 与 db-only 说明；projection-layer 增加 3.11 节、时间列、回放顺序和 `008_dlsite.sql`/`user_version=8`；incremental-pruning 增加 known 行和 DLsite 详情剪枝小节。
+- **相关代码**: `README.md`、`AGENTS.md`、`docs/usages/README.md`、`docs/usages/dlsite.md`、`docs/design/projection-layer.md`、`docs/design/incremental-pruning.md`
+- **验证结果**: `test -f docs/usages/dlsite.md && rg -n "dlsite" ...` 命中全部目标文件。
 | TASK-009 | Pending | 全量校验：运行 ruff 与全量测试；有 Cookie 的环境手工跑一轮 `ownlog --db-only dlsite`，检查 raw/投影计数、`sync_run.status`、没有 Markdown 写入。 | `ruff check src tests && ruff format --check src tests && PYTHONPATH=src pytest tests -q`；手工 smoke 见 TEST-008。 | - |
 
 ## 涉及文件
