@@ -112,7 +112,16 @@ design: docs/design/dlsite-library-ingest.md
 
 | Task     | Status  | Description | Verification Steps | Date |
 | -------- | ------- | ----------- | ------------------ | ---- |
-| TASK-007 | Pending | 在 `src/app/cli.py` 注册 `dlsite` 子命令：必须 `--db-only`，调用 `probe_dlsite_credentials` 和 `run_action('dlsite','sync',None, ...)`；在 `tests/test_cli_db.py` 覆盖必须 db-only、operation/scope/status、`--force` 传递。 | `PYTHONPATH=src pytest tests/test_cli_db.py -q -k dlsite` | - |
+| TASK-007 | Completed | 在 `src/app/cli.py` 注册 `dlsite` 子命令：必须 `--db-only`，调用 `probe_dlsite_credentials` 和 `run_action('dlsite','sync',None, ...)`；在 `tests/test_cli_db.py` 覆盖必须 db-only、operation/scope/status、`--force` 传递。 | `PYTHONPATH=src pytest tests/test_cli_db.py -q -k dlsite` | 2026-12-05 |
+
+#### TASK-007 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 注册 `ownlog --db-only dlsite [--force]`，接入登录验活与 `dlsite/sync` 运行记录。
+- **逻辑变更**:
+  - **新增**: `app/cli.py` 的 `dlsite` 子命令；强制要求 `--db-only`，通过 `run_with_credential_guard` 调用 `probe_dlsite_credentials`，再以 `platform='dlsite'`、`operation='sync'`、`scope=None` 执行 `run_action`。
+  - **修改**: `tests/test_cli_db.py` 增加必须 db-only、`--force` 传递、run 字段与 `db rebuild dlsite` 幂等用例。
+- **相关代码**: `src/app/cli.py`、`tests/test_cli_db.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_cli_db.py -q -k dlsite`，4 passed；ruff check/format 通过。
 | TASK-008 | Pending | 同步文档：`README.md` 模块列表和用法示例；`AGENTS.md` 的模块列表、CLI 契约、环境变量、增量行为、测试状态、非目标；`docs/usages/README.md` 的命令索引和 COOKIES 说明；新增 `docs/usages/dlsite.md`；`docs/design/projection-layer.md` 增加 3.11 节、时间列、回放顺序、`008_dlsite.sql` 和 `user_version=8`；`docs/design/incremental-pruning.md` 增加 DLsite 小节和 known 表行。 | `test -f docs/usages/dlsite.md && rg -n "dlsite" README.md AGENTS.md docs/usages/README.md docs/usages/dlsite.md docs/design/projection-layer.md docs/design/incremental-pruning.md` | - |
 | TASK-009 | Pending | 全量校验：运行 ruff 与全量测试；有 Cookie 的环境手工跑一轮 `ownlog --db-only dlsite`，检查 raw/投影计数、`sync_run.status`、没有 Markdown 写入。 | `ruff check src tests && ruff format --check src tests && PYTHONPATH=src pytest tests -q`；手工 smoke 见 TEST-008。 | - |
 

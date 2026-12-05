@@ -3334,3 +3334,74 @@ def test_db_rebuild_netease_is_idempotent(tmp_path):
     assert row['playlist_id'] == 7
     count = _query_one(db_path, 'SELECT count(*) AS n FROM netease_playlist')
     assert count['n'] == 1
+
+
+def test_cli_dlsite_requires_db_only(tmp_path):
+    result = CliRunner().invoke(
+        ownlog,
+        ['--db', str(tmp_path / 'ownlog.db'), 'dlsite'],
+    )
+
+    assert result.exit_code == 2
+    assert 'dlsite requires --db-only' in result.output
+
+
+@pytest.mark.parametrize(
+    'extra_args,expected_force', [([], False), (['--force'], True)]
+)
+def test_cli_dlsite_runs_sync(monkeypatch, tmp_path, extra_args, expected_force):
+    db_path = str(tmp_path / 'ownlog.db')
+    called = {}
+
+    def fake_sync(force=False):
+        called['force'] = force
+
+    monkeypatch.setattr(
+        'app.cli.probe_dlsite_credentials',
+        lambda: CredentialProbeResult.valid('dlsite'),
+    )
+    monkeypatch.setattr('app.cli.sync_dlsite', fake_sync)
+
+    result = CliRunner().invoke(
+        ownlog,
+        ['--db', db_path, '--db-only', 'dlsite', *extra_args],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert called == {'force': expected_force}
+    assert '投影完成: 0 个响应，0 行' in result.output
+    run = _query_one(
+        db_path,
+        'SELECT * FROM sync_run ORDER BY id DESC LIMIT 1',
+    )
+    assert run['platform'] == 'dlsite'
+    assert run['operation'] == 'sync'
+    assert run['scope'] is None
+    assert run['status'] == 'success'
+
+
+def test_db_rebuild_dlsite_is_idempotent(tmp_path):
+    db_path = tmp_path / 'ownlog.db'
+    connection = connect(db_path)
+    record_json(connection, 'dlsite.favorites', {'favorites': ['RJ123456']})
+    record_json(
+        connection,
+        'dlsite.product',
+        [{'workno': 'RJ123456', 'work_name': 'work'}],
+    )
+    connection.close()
+
+    first = CliRunner().invoke(
+        ownlog,
+        ['--db', str(db_path), 'db', 'rebuild', 'dlsite'],
+    )
+    second = CliRunner().invoke(
+        ownlog,
+        ['--db', str(db_path), 'db', 'rebuild', 'dlsite'],
+    )
+
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    assert '重建完成: 2 个响应，2 行' in second.output
+    count = _query_one(db_path, 'SELECT count(*) AS n FROM dlsite_product')
+    assert count['n'] == 1
