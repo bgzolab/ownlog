@@ -9,6 +9,7 @@ from db.projections import (
     bangumi,
     bilibili,
     cnblog,
+    dlsite,
     github,
     netease,
     qireader,
@@ -28,6 +29,7 @@ _PLATFORMS: dict[str, ModuleType] = {
     'weibo': weibo,
     'qireader': qireader,
     'cnblog': cnblog,
+    'dlsite': dlsite,
     'twitter': twitter,
     'netease': netease,
 }

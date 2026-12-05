@@ -58,7 +58,16 @@ design: docs/design/dlsite-library-ingest.md
 
 | Task     | Status  | Description | Verification Steps | Date |
 | -------- | ------- | ----------- | ------------------ | ---- |
-| TASK-003 | Pending | 新增 `src/db/projections/dlsite.py`：删除顺序 `dlsite_favorite` -> `dlsite_bought` -> `dlsite_product`；回放 `dlsite.favorites` -> `dlsite.bought` -> `dlsite.product`；实现关系 upsert、详情字段映射、空详情 `SkipResponse`、`known_product_ids`；在 `src/db/projections/__init__.py` 注册 `dlsite`。新增 `tests/test_projection_dlsite.py` 覆盖字段映射、JSON 列、幂等、空详情、坏响应回滚、`response_id` 守卫、`known_product_ids`。 | `PYTHONPATH=src pytest tests/test_projection_dlsite.py tests/test_projection_base.py -q` | - |
+| TASK-003 | Completed | 新增 `src/db/projections/dlsite.py`：删除顺序 `dlsite_favorite` -> `dlsite_bought` -> `dlsite_product`；回放 `dlsite.favorites` -> `dlsite.bought` -> `dlsite.product`；实现关系 upsert、详情字段映射、空详情 `SkipResponse`、`known_product_ids`；在 `src/db/projections/__init__.py` 注册 `dlsite`。新增 `tests/test_projection_dlsite.py` 覆盖字段映射、JSON 列、幂等、空详情、坏响应回滚、`response_id` 守卫、`known_product_ids`。 | `PYTHONPATH=src pytest tests/test_projection_dlsite.py tests/test_projection_base.py -q` | 2026-12-05 |
+
+#### TASK-003 执行记录
+- **状态**: 已完成（2026-12-05）
+- **变更摘要**: 实现 DLsite raw 回放投影，并把 `dlsite` 注册进 `SUPPORTED_PLATFORMS`。
+- **逻辑变更**:
+  - **新增**: `db/projections/dlsite.py` 按固定顺序回放收藏、已购和详情；关系行独立记录来源 `response_id`；详情表映射标量字段并把 images/ranks/rating 等嵌套字段合并为 JSON 列；`known_product_ids` 供详情剪枝。
+  - **修改**: `db/projections/__init__.py` 注册 `dlsite`，使 `--db-only` 和 `db rebuild dlsite` 可用。
+- **相关代码**: `src/db/projections/dlsite.py`、`src/db/projections/__init__.py`、`tests/test_projection_dlsite.py`
+- **验证结果**: `PYTHONPATH=src .venv/bin/python -m pytest tests/test_projection_dlsite.py tests/test_projection_base.py -q`，17 passed；ruff check/format 通过。
 
 ### 阶段 3：抓取与编排
 
