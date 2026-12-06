@@ -17,6 +17,8 @@ from bilibili.api_endpoints import BILIBILI_FAV_URL
 from bilibili.cilent import BilibiliClient
 from cnblog.api_endpoints import USER as CNBLOG_USER
 from cnblog.client import CnblogClient
+from dlsite.api_endpoints import MYPAGE_URL as DLSITE_MYPAGE_URL
+from dlsite.client import DlsiteClient
 from netease.client import NeteaseClient, NeteaseClientError
 from qireader.api_endpoints import READ_LATER as QIREADER_READ_LATER
 from qireader.cilent import QiReaderClient
@@ -159,6 +161,43 @@ def probe_cnblog_credentials() -> CredentialProbeResult:
     if response.status_code != 200:
         return CredentialProbeResult.unknown(module, _http_failure_reason(response))
     return CredentialProbeResult.valid(module)
+
+
+def probe_dlsite_credentials() -> CredentialProbeResult:
+    module = 'dlsite'
+    # DLsite answers 200 with empty lists when logged out, so the library
+    # endpoints cannot distinguish an expired cookie from an empty account.
+    # Only the mypage redirect proves the login state.
+    try:
+        client = DlsiteClient()
+        response = client.session.get(
+            DLSITE_MYPAGE_URL,
+            allow_redirects=False,
+            timeout=30,
+        )
+    except CookiesConfigError as exc:
+        raise click.ClickException(f'配置缺失: {exc}') from exc
+    except ValueError as exc:
+        return CredentialProbeResult.invalid(module, str(exc))
+    except requests.RequestException as exc:
+        return CredentialProbeResult.unknown(module, f'验活请求失败: {exc}')
+
+    if response.status_code == 200:
+        return CredentialProbeResult.valid(module)
+    if response.status_code == 401:
+        return CredentialProbeResult.invalid(module, 'DLsite Cookie 已过期或无效')
+    if response.status_code in {301, 302, 303, 307, 308}:
+        location = response.headers.get('Location', '')
+        if '/regist/user' in location or 'login.dlsite.com' in location:
+            return CredentialProbeResult.invalid(
+                module,
+                'DLsite Cookie 已过期或未登录',
+            )
+        return CredentialProbeResult.unknown(
+            module,
+            f'登录验活跳转到未知地址: {location}',
+        )
+    return CredentialProbeResult.unknown(module, _http_failure_reason(response))
 
 
 def probe_qireader_credentials(tag: str) -> CredentialProbeResult:

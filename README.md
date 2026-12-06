@@ -24,6 +24,7 @@ Now this tool had supported following modules:
 8. weibo
 9. zhihu
 10. netease (database only: playlists and listening history)
+11. dlsite (database only: favourites, purchases and product details)
 
 ## Quick start
 
@@ -77,6 +78,12 @@ Ingest NetEase playlists and recent listening history (database only):
 
 ```shell
 ownlog --cookies-file ./cookies.txt --db-only netease
+```
+
+Ingest DLsite favourites, purchases and product details (database only):
+
+```shell
+ownlog --cookies-file ./cookies.txt --db-only dlsite
 ```
 
 Ingest V2EX topics you sent thanks for (tipped) into the database:

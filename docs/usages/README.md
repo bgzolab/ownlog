@@ -37,7 +37,7 @@ ownlog --db-only bangumi -s 2 -c 3
 | `GITHUB_TOKEN` | `github` | GitHub 访问令牌 |
 | `TWITTER_CSRF_TOKEN` | `twitter` | 可选；未设置时从 Cookie 的 `ct0` 推导 |
 | `TWITTER_USER_ID` | `twitter` | 可选；未设置时从 Cookie 的 `twid` 推导 |
-| `COOKIES` | `qireader`、`v2ex`、`zhihu`、`weibo`、`bilibili`、`twitter`、`netease` | Netscape 格式 `cookies.txt` 的路径，不是 Cookie 内容本身 |
+| `COOKIES` | `qireader`、`v2ex`、`zhihu`、`weibo`、`bilibili`、`twitter`、`netease`、`dlsite` | Netscape 格式 `cookies.txt` 的路径，不是 Cookie 内容本身 |
 | `TELEGRAM_BOT_TOKEN` | 所有会验活导出的命令 | 可选；凭证失效提醒 |
 | `TELEGRAM_CHAT_ID` | 所有会验活导出的命令 | 可选；也接受别名 `TELEGRAM_BOT_CHAT_ID` |
 
@@ -57,6 +57,7 @@ ownlog --db-only bangumi -s 2 -c 3
 | [`bilibili`](./bilibili.md) | Bilibili 收藏夹 | `COOKIES` | 是 |
 | [`twitter`](./twitter.md) | Twitter 点赞 | `COOKIES` | 是 |
 | [`netease`](./netease.md) | 网易云歌单与听歌记录（仅入库，需 `--db-only`） | `COOKIES`（`MUSIC_U`） | 是 |
+| [`dlsite`](./dlsite.md) | DLsite 收藏、已购与作品详情（仅入库，需 `--db-only`） | `COOKIES`（`dlsite.com`） | 是 |
 | [`import-markdown`](./import-markdown.md) | 把已有 Markdown 导入数据库 | 无 | 否 |
 | [`db rebuild`](./db.md) | 从 raw 响应重建平台投影表 | 无 | 否 |
 
@@ -119,8 +120,9 @@ ownlog --db ./data/eto.db zhihu -c your-collection-id -o output/zhihu
 - 不因目标文件已存在而提前结束；`--max-pages` 等显式抓取范围参数仍然生效。
 - 默认启用增量剪枝：列表页照常抓取，但已存在的详情/辅助请求（如 README、长文、
   正文、角色、主题详情）会跳过；传 `--force` 可关闭剪枝并完整抓取。
-- 除 v2ex 外，所有平台在整页条目都已知时停止后续分页（乐观假设列表稳定、新数据在前），
-  本次 run 标记为 `partial`。v2ex 目前只做详情/回复剪枝，页级停止待补全局回复缺口门槛。
+- 除 v2ex、netease、dlsite 外，有分页的平台在整页条目都已知时停止后续分页（乐观假设
+  列表稳定、新数据在前），本次 run 标记为 `partial`。v2ex 目前只做详情/回复剪枝，
+  页级停止待补全局回复缺口门槛；dlsite 无分页，netease 不做页级停止。
 - 抓取结束后在同一 `sync_run` 内重建该平台的投影表。
 - 传输错误和非 200 响应在重建时跳过并计数；200 响应解析失败或违反约束仍会整体回滚。
 - 投影失败时本次 run 标记为 `partial`，命令非零退出；raw 已保存，可稍后执行
@@ -131,9 +133,10 @@ ownlog --db-only github
 ownlog --db-only v2ex
 ownlog --db-only twitter --max-pages 10
 ownlog --cookies-file ./cookies.txt --db-only netease
+ownlog --cookies-file ./cookies.txt --db-only dlsite
 ```
 
-`netease` 只支持 db-only：它抓取歌单与听歌记录并写投影表，不生成 Markdown。
+`netease` 和 `dlsite` 只支持 db-only：它们抓取平台数据并写投影表，不生成 Markdown。
 
 投影表按平台划分，不是跨平台统一模型。日常查询/导出可以只读投影表；raw 层保留给
 全量重建、补列和灾难恢复。`--prefix` 在 `--db-only` 下无意义；`--force` 会关闭详情剪枝、

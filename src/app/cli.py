@@ -15,6 +15,7 @@ from app.credential_guard import (
     probe_bangumi_credentials,
     probe_bilibili_credentials,
     probe_cnblog_credentials,
+    probe_dlsite_credentials,
     probe_netease_credentials,
     probe_qireader_credentials,
     probe_twitter_bookmarks_credentials,
@@ -30,6 +31,7 @@ from bilibili.exporter import export as export_bilibili
 from cnblog.exporter import export as export_cnblog
 from db.import_markdown import import_markdown
 from db.projections import SUPPORTED_PLATFORMS, rebuild_platform
+from dlsite.exporter import sync as sync_dlsite
 from github.exporter import export as export_github
 from netease.exporter import sync as sync_netease
 from qireader.exporter import export as export_qireader
@@ -368,6 +370,26 @@ def github(template: str | None, output: str | None, force: bool) -> None:
             get_index_writer(),
             force,
             get_output_prefix(),
+        ),
+    )
+
+
+@ownlog.command()
+@click.option('--force', required=False, is_flag=True, help='重新抓取全部作品详情')
+def dlsite(force: bool) -> None:
+    """把 DLsite 收藏与已购写入数据库。"""
+    # v1 has no Markdown/index output; running without --db-only would silently
+    # do nothing visible, so reject the combination instead.
+    if not is_db_only():
+        raise click.UsageError('dlsite requires --db-only')
+    run_with_credential_guard(
+        'dlsite',
+        probe_dlsite_credentials,
+        lambda: run_action(
+            'dlsite',
+            'sync',
+            None,
+            lambda: sync_dlsite(force=force),
         ),
     )
 

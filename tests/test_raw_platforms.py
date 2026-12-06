@@ -305,6 +305,39 @@ def test_cnblog_user_endpoint(monkeypatch):
     assert endpoints == ['cnblog.user.current']
 
 
+def test_dlsite_favorites_endpoint(monkeypatch):
+    from dlsite.library import get_favorite_worknos
+
+    endpoints = []
+    client = FakeClient(FakeResponse({'favorites': ['RJ123456']}))
+    _patch_get(monkeypatch, 'dlsite.library', client.session.response, endpoints)
+
+    assert get_favorite_worknos(client) == ['RJ123456']
+    assert endpoints == ['dlsite.favorites']
+
+
+def test_dlsite_bought_endpoint(monkeypatch):
+    from dlsite.library import get_bought_worknos
+
+    endpoints = []
+    client = FakeClient(FakeResponse({'boughts': ['VJ654321']}))
+    _patch_get(monkeypatch, 'dlsite.library', client.session.response, endpoints)
+
+    assert get_bought_worknos(client) == ['VJ654321']
+    assert endpoints == ['dlsite.bought']
+
+
+def test_dlsite_product_endpoint(monkeypatch):
+    from dlsite.library import get_product
+
+    endpoints = []
+    client = FakeClient(FakeResponse([{'workno': 'RJ123456'}]))
+    _patch_get(monkeypatch, 'dlsite.library', client.session.response, endpoints)
+
+    assert get_product('RJ123456', client) == {'workno': 'RJ123456'}
+    assert endpoints == ['dlsite.product']
+
+
 def test_twitter_likes_endpoint(monkeypatch):
     from twitter.like import get_twitter_like_list
 

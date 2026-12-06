@@ -16,6 +16,9 @@ PROJECTION_TABLES = {
     'bilibili_fav_item',
     'cnblog_bookmark',
     'cnblog_post',
+    'dlsite_bought',
+    'dlsite_favorite',
+    'dlsite_product',
     'github_star',
     'netease_playlist',
     'netease_song',
@@ -42,6 +45,8 @@ PROJECTION_INDEXES = {
     'idx_bilibili_media_bvid',
     'idx_bilibili_fav_item_media',
     'idx_cnblog_bookmark_link_url',
+    'idx_dlsite_product_maker',
+    'idx_dlsite_product_regist_date',
     'idx_github_star_owner',
     'idx_github_star_full_name',
     'idx_github_star_starred_at',
@@ -72,6 +77,9 @@ PLATFORM_TIME_COLUMNS = {
     'bilibili_fav_item': {'fav_time'},
     'cnblog_bookmark': {'date_added'},
     'cnblog_post': set(),
+    'dlsite_bought': set(),
+    'dlsite_favorite': set(),
+    'dlsite_product': {'regist_date', 'update_date'},
     'github_star': {'created_at', 'updated_at', 'pushed_at', 'starred_at'},
     'netease_playlist': {
         'create_time',
@@ -140,7 +148,7 @@ def test_migration_creates_projection_tables_and_indexes():
 
     assert PROJECTION_TABLES <= _table_names(connection)
     assert PROJECTION_INDEXES <= _index_names(connection)
-    assert connection.execute('PRAGMA user_version').fetchone()[0] == 7
+    assert connection.execute('PRAGMA user_version').fetchone()[0] == 8
     connection.close()
 
 
@@ -287,7 +295,7 @@ def test_migrates_existing_layer1_database(tmp_path):
 
     connection = connect(db_path)
 
-    assert connection.execute('PRAGMA user_version').fetchone()[0] == 7
+    assert connection.execute('PRAGMA user_version').fetchone()[0] == 8
     assert connection.execute('SELECT count(*) FROM sync_run').fetchone()[0] == 1
     assert PROJECTION_TABLES <= _table_names(connection)
     connection.close()

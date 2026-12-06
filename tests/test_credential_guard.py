@@ -299,6 +299,7 @@ def test_probe_twitter_bookmarks_no_data_invalid(monkeypatch):
     'client_attr,probe_name,probe_args',
     [
         ('QiReaderClient', 'probe_qireader_credentials', ('tag',)),
+        ('DlsiteClient', 'probe_dlsite_credentials', ()),
         ('V2exClient', 'probe_v2ex_credentials', ()),
         ('TwitterClient', 'probe_twitter_credentials', ()),
         ('TwitterClient', 'probe_twitter_bookmarks_credentials', ()),
@@ -753,3 +754,94 @@ def test_probe_netease_config_error_raises_click_exception(monkeypatch):
 
     with pytest.raises(click.ClickException, match='配置缺失'):
         guard.probe_netease_credentials()
+
+
+def _fake_dlsite_probe(monkeypatch, status_code=200, location=None, error=None):
+    import app.credential_guard as guard
+
+    class FakeResponse:
+        def __init__(self):
+            self.status_code = status_code
+            self.headers = {'Location': location} if location else {}
+
+    class FakeSession:
+        def get(self, *args, **kwargs):
+            if error is not None:
+                raise error
+            return FakeResponse()
+
+    class FakeClient:
+        session = FakeSession()
+
+    monkeypatch.setattr(guard, 'DlsiteClient', lambda: FakeClient())
+    return guard
+
+
+def test_probe_dlsite_valid(monkeypatch):
+    guard = _fake_dlsite_probe(monkeypatch)
+    assert guard.probe_dlsite_credentials().status == 'valid'
+
+
+@pytest.mark.parametrize(
+    'location',
+    [
+        'https://www.dlsite.com/home/regist/user/',
+        'https://login.dlsite.com/login?service=home',
+    ],
+)
+def test_probe_dlsite_login_redirect_invalid(monkeypatch, location):
+    guard = _fake_dlsite_probe(monkeypatch, status_code=302, location=location)
+    result = guard.probe_dlsite_credentials()
+
+    assert result.status == 'invalid'
+    assert '未登录' in result.reason
+
+
+def test_probe_dlsite_unauthorized_invalid(monkeypatch):
+    guard = _fake_dlsite_probe(monkeypatch, status_code=401)
+    assert guard.probe_dlsite_credentials().status == 'invalid'
+
+
+def test_probe_dlsite_unknown_redirect_unknown(monkeypatch):
+    guard = _fake_dlsite_probe(
+        monkeypatch,
+        status_code=302,
+        location='https://www.dlsite.com/home/',
+    )
+    result = guard.probe_dlsite_credentials()
+
+    assert result.status == 'unknown'
+    assert '未知地址' in result.reason
+
+
+@pytest.mark.parametrize('status_code', [403, 500])
+def test_probe_dlsite_http_failure_unknown(monkeypatch, status_code):
+    guard = _fake_dlsite_probe(monkeypatch, status_code=status_code)
+    result = guard.probe_dlsite_credentials()
+
+    assert result.status == 'unknown'
+    assert f'HTTP {status_code}' in result.reason
+
+
+def test_probe_dlsite_request_exception_unknown(monkeypatch):
+    import requests
+
+    guard = _fake_dlsite_probe(
+        monkeypatch,
+        error=requests.RequestException('network down'),
+    )
+    result = guard.probe_dlsite_credentials()
+
+    assert result.status == 'unknown'
+    assert 'network down' in result.reason
+
+
+def test_probe_dlsite_missing_domain_cookie_invalid(monkeypatch):
+    guard = _fake_dlsite_probe(
+        monkeypatch,
+        error=ValueError('No cookies found for domain'),
+    )
+    result = guard.probe_dlsite_credentials()
+
+    assert result.status == 'invalid'
+    assert 'No cookies found' in result.reason
